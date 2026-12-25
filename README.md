@@ -66,8 +66,20 @@ Each `ThrottleEx.Bucket` child is started with `restart: :temporary` and registe
   `{:already_started, pid}` and calls the winning process.
 - Invalid options (`rate <= 0`, non-positive `burst`) raise `ArgumentError` inside the
   bucket's `init/1`; `check/2` returns `{:error, reason}` and other buckets keep serving.
-- Buckets live until the application stops; call `ThrottleEx.bucket_pid/1` to inspect
-  the process backing a key.
+- `ThrottleEx.bucket_pid/1` returns `{:error, :not_found}` for keys without a live
+  bucket. A check that races with bucket termination retries once against a fresh bucket.
+
+Buckets otherwise live until the application stops. For high-cardinality keys, add the
+opt-in sweeper to reclaim idle buckets:
+
+```elixir
+children = [
+  {ThrottleEx.Sweeper, ttl_ms: 60_000, interval_ms: 5_000}
+]
+```
+
+Every `interval_ms` it stops buckets idle for at least `ttl_ms` with a normal
+`GenServer.stop/2`. A later check for a swept key creates a fresh, full bucket.
 
 ## Layout
 
@@ -75,7 +87,8 @@ Each `ThrottleEx.Bucket` child is started with `restart: :temporary` and registe
 lib/throttle_ex.ex              public API and lazy bucket creation
 lib/throttle_ex/application.ex  top-level supervisor (Registry + DynamicSupervisor)
 lib/throttle_ex/bucket.ex       GenServer holding one token bucket
-test/                           ExUnit tests for burst, refill and costs
+lib/throttle_ex/sweeper.ex      periodic cleanup of idle buckets
+test/                           ExUnit tests for burst, refill, costs and sweeping
 ```
 
 ## License
