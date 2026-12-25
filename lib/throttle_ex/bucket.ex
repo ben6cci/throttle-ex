@@ -14,7 +14,8 @@ defmodule ThrottleEx.Bucket do
           rate: pos_integer() | float(),
           burst: pos_integer(),
           tokens: float(),
-          last_refill_ms: integer()
+          last_refill_ms: integer(),
+          last_used_ms: integer()
         }
 
   def child_spec(opts) do
@@ -47,17 +48,24 @@ defmodule ThrottleEx.Bucket do
       raise ArgumentError, ":burst must be a positive integer, got: #{inspect(burst)}"
     end
 
+    now = now_ms()
+
     state = %{
       rate: rate,
       burst: burst,
       tokens: burst * 1.0,
-      last_refill_ms: now_ms()
+      last_refill_ms: now,
+      last_used_ms: now
     }
 
     {:ok, state}
   end
 
   @impl true
+  def handle_call(:idle_ms, _from, state) do
+    {:reply, max(now_ms() - state.last_used_ms, 0), state}
+  end
+
   def handle_call({:check, cost}, _from, state) do
     unless is_integer(cost) and cost > 0 do
       raise ArgumentError, ":cost must be a positive integer, got: #{inspect(cost)}"
@@ -70,12 +78,12 @@ defmodule ThrottleEx.Bucket do
       remaining = tokens - cost
 
       {:reply, {:ok, floor(remaining)},
-       %{state | tokens: remaining, last_refill_ms: now}}
+       %{state | tokens: remaining, last_refill_ms: now, last_used_ms: now}}
     else
       retry_after_ms = ceil((cost - tokens) / state.rate * 1000)
 
       {:reply, {:error, {:rate_limited, max(retry_after_ms, 1)}},
-       %{state | tokens: tokens, last_refill_ms: now}}
+       %{state | tokens: tokens, last_refill_ms: now, last_used_ms: now}}
     end
   end
 
