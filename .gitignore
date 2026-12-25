@@ -1,0 +1,17 @@
+# Build and dependency artifacts
+/_build/
+/deps/
+/cover/
+/doc/
+/.fetch
+
+# Crash dumps and compiler artifacts
+erl_crash.dump
+*.ez
+throttle_ex-*.tar
+
+# Editor and language server state
+.elixir_ls/
+.lexical/
+*.swp
+*~
